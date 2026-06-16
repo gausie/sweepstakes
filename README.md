@@ -5,11 +5,15 @@ FIFA World Cup. Add everyone playing, draw the 48 teams between them, and watch 
 live leaderboard update as results come in. Everything is stored in your browser's
 `localStorage` — there's nothing to sign up for and no server to run.
 
+**Live at [gausie.github.io/sweepstakes](https://gausie.github.io/sweepstakes/).**
+
 - **TypeScript + React + React Router v7** in SPA mode (`ssr: false`) — deploys as
   static files anywhere.
-- **Results** come from the public
-  [`rezarahiminia/worldcup2026`](https://github.com/rezarahiminia/worldcup2026)
-  open-data feed (raw JSON, fetched client-side — it's CORS-enabled).
+- **Results** come from the public-domain
+  [`openfootball/worldcup.json`](https://github.com/openfootball/worldcup.json)
+  feed (raw JSON, fetched client-side — it's CORS-enabled and updated live).
+- **Teams** (the 48 entrants, with emoji flags) are a hardcoded constant in
+  `app/data/teams.ts`, so the only runtime fetch is match results.
 - **Two scoring styles**, chosen in the UI:
   - **Cumulative** — a team banks points for every knockout round it advances
     through.
@@ -37,7 +41,7 @@ Three concerns stay strictly separated:
 
 | Layer | Path | Responsibility |
 |-------|------|----------------|
-| Data  | `app/data/` | The **only** place that knows the external feed's shape; normalizes its string-typed fields into domain types. |
+| Data  | `app/data/` | The **only** place that knows the external feed's shape; resolves openfootball's name-keyed matches against the hardcoded team list and normalizes them into domain types. |
 | Domain | `app/domain/` | Pure, framework-free, fully unit-tested draw + scoring logic. |
 | Storage | `app/storage/` | Versioned `localStorage` persistence + the app-state React context. |
 | UI | `app/routes/`, `app/components/` | Routes and presentational components. |
