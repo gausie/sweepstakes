@@ -1,161 +1,135 @@
 import { describe, expect, it } from "vitest";
+import { TEAMS } from "~/data/teams";
 import {
   applyOverrides,
-  normalizeGroup,
+  buildNameIndex,
   normalizeMatch,
-  normalizeTeam,
   parseKickoff,
+  placeholderLabel,
 } from "./worldcup-api";
-import type { RawGroup, RawMatch, RawTeam } from "./worldcup-api.types";
+import type { OfMatch } from "./worldcup-api.types";
 
-// Real shapes copied from the live feed.
-const RAW_TEAM: RawTeam = {
-  _id: { $oid: "679c9c6b5749c4077500ea01" },
-  name_en: "Mexico",
-  name_fa: "مکزیک",
-  flag: "https://flagcdn.com/w80/mx.png",
-  fifa_code: "MEX",
-  iso2: "MX",
-  groups: "A",
-  id: "1",
+const nameIndex = buildNameIndex(TEAMS);
+
+// Real shapes copied from openfootball/worldcup.json (2026).
+const PLAYED_GROUP_MATCH: OfMatch = {
+  round: "Matchday 2",
+  date: "2026-06-12",
+  time: "18:00 UTC-4",
+  team1: "Paraguay",
+  team2: "USA", // openfootball spelling — resolved via alias
+  score: { ft: [3, 1], ht: [1, 0] },
+  group: "Group D",
+  ground: "Atlanta",
 };
 
-const RAW_GROUP_MATCH: RawMatch = {
-  id: "1",
-  home_team_id: "1",
-  away_team_id: "2",
-  home_score: "0",
-  away_score: "0",
-  home_scorers: "null",
-  away_scorers: "null",
-  group: "A",
-  matchday: "1",
-  local_date: "06/11/2026 13:00",
-  persian_date: "1405-03-21 13:00",
-  stadium_id: "1",
-  finished: "FALSE",
-  time_elapsed: "notstarted",
-  type: "group",
+const UNPLAYED_GROUP_MATCH: OfMatch = {
+  round: "Matchday 1",
+  date: "2026-06-11",
+  time: "13:00 UTC-6",
+  team1: "Mexico",
+  team2: "South Africa",
+  group: "Group A",
+  ground: "Mexico City",
 };
 
-const RAW_KNOCKOUT_MATCH: RawMatch = {
-  id: "73",
-  home_team_id: "0",
-  away_team_id: "0",
-  home_score: "0",
-  away_score: "0",
-  home_scorers: "null",
-  away_scorers: "null",
-  group: "R32",
-  matchday: "4",
-  local_date: "06/28/2026 12:00",
-  persian_date: "1405-04-07 12:00",
-  stadium_id: "16",
-  finished: "FALSE",
-  time_elapsed: "notstarted",
-  type: "r32",
-  home_team_label: "Runner-up Group A",
-  away_team_label: "Runner-up Group B",
+const KNOCKOUT_MATCH: OfMatch = {
+  round: "Round of 32",
+  num: 73,
+  date: "2026-06-28",
+  time: "12:00 UTC-7",
+  team1: "2A",
+  team2: "2B",
+  ground: "Los Angeles (Inglewood)",
 };
 
-const RAW_GROUP: RawGroup = {
-  name: "A",
-  teams: [
-    { team_id: "1", mp: "3", w: "2", l: "0", d: "1", pts: "7", gf: "5", ga: "2", gd: "3" },
-  ],
-};
-
-describe("normalizeTeam", () => {
-  it("maps wire fields and lowercases iso2", () => {
-    expect(normalizeTeam(RAW_TEAM)).toEqual({
-      id: "1",
-      name: "Mexico",
-      fifaCode: "MEX",
-      iso2: "mx",
-      flagUrl: "https://flagcdn.com/w80/mx.png",
-      group: "A",
-    });
+describe("buildNameIndex", () => {
+  it("maps canonical names and the openfootball aliases to ids", () => {
+    expect(nameIndex.get("mexico")).toBe("1");
+    expect(nameIndex.get("usa")).toBe("13"); // alias -> United States
+    expect(nameIndex.get("bosnia & herzegovina")).toBe("6");
+    expect(nameIndex.get("dr congo")).toBe("42");
   });
 });
 
 describe("normalizeMatch", () => {
-  it("coerces a group match's strings to typed values", () => {
-    const m = normalizeMatch(RAW_GROUP_MATCH);
+  it("resolves a played group match (incl. an aliased name) with scores", () => {
+    const m = normalizeMatch(PLAYED_GROUP_MATCH, nameIndex);
     expect(m.type).toBe("group");
-    expect(m.matchday).toBe(1);
-    expect(m.group).toBe("A");
-    expect(m.homeTeamId).toBe("1");
-    expect(m.awayTeamId).toBe("2");
-    expect(m.finished).toBe(false);
+    expect(m.matchday).toBe(2);
+    expect(m.group).toBe("D");
+    expect(m.homeTeamId).toBe("14"); // Paraguay
+    expect(m.awayTeamId).toBe("13"); // USA -> United States
+    expect(m.finished).toBe(true);
+    expect(m.homeScore).toBe(3);
+    expect(m.awayScore).toBe(1);
     expect(m.kickoff).toBeInstanceOf(Date);
+    expect(m.id).toBe("grp-13-14"); // stable, sorted team ids
   });
 
-  it("maps unresolved knockout team ids (\"0\") to null and keeps labels", () => {
-    const m = normalizeMatch(RAW_KNOCKOUT_MATCH);
+  it("treats a scoreless group match as not finished", () => {
+    const m = normalizeMatch(UNPLAYED_GROUP_MATCH, nameIndex);
+    expect(m.finished).toBe(false);
+    expect(m.homeScore).toBeNull();
+    expect(m.awayScore).toBeNull();
+  });
+
+  it("maps unresolved knockout placeholders to null ids and bracket labels", () => {
+    const m = normalizeMatch(KNOCKOUT_MATCH, nameIndex);
     expect(m.type).toBe("r32");
-    expect(m.group).toBeNull(); // knockout has no group
+    expect(m.group).toBeNull();
     expect(m.homeTeamId).toBeNull();
     expect(m.awayTeamId).toBeNull();
     expect(m.homeLabel).toBe("Runner-up Group A");
     expect(m.awayLabel).toBe("Runner-up Group B");
+    expect(m.id).toBe("ko-73");
   });
 
-  it("coerces finished/scores on a played match", () => {
-    const m = normalizeMatch({
-      ...RAW_GROUP_MATCH,
-      home_score: "3",
-      away_score: "1",
-      finished: "TRUE",
-    });
-    expect(m.finished).toBe(true);
-    expect(m.homeScore).toBe(3);
-    expect(m.awayScore).toBe(1);
+  it("resolves a knockout match once openfootball fills in real names", () => {
+    const m = normalizeMatch(
+      { ...KNOCKOUT_MATCH, team1: "Mexico", team2: "Brazil" },
+      nameIndex,
+    );
+    expect(m.homeTeamId).toBe("1");
+    expect(m.awayTeamId).toBe("9");
+    expect(m.homeLabel).toBe("");
   });
 });
 
 describe("parseKickoff", () => {
-  it("parses MM/DD/YYYY HH:mm as local time", () => {
-    const d = parseKickoff("06/28/2026 12:00")!;
-    expect(d.getFullYear()).toBe(2026);
-    expect(d.getMonth()).toBe(5); // June (0-indexed)
-    expect(d.getDate()).toBe(28);
-    expect(d.getHours()).toBe(12);
+  it("parses date + 'HH:mm UTC±H' into an absolute instant", () => {
+    const d = parseKickoff("2026-06-28", "12:00 UTC-7")!;
+    // 12:00 at UTC-7 == 19:00 UTC
+    expect(d.toISOString()).toBe("2026-06-28T19:00:00.000Z");
   });
 
   it("returns null for unparseable input", () => {
-    expect(parseKickoff("")).toBeNull();
-    expect(parseKickoff("not a date")).toBeNull();
+    expect(parseKickoff("2026-06-28", "")).toBeNull();
+    expect(parseKickoff("not a date", "12:00 UTC-7")).toBeNull();
   });
 });
 
-describe("normalizeGroup", () => {
-  it("coerces standings numbers", () => {
-    const g = normalizeGroup(RAW_GROUP);
-    expect(g.group).toBe("A");
-    expect(g.teams[0]).toEqual({
-      teamId: "1",
-      played: 3,
-      won: 2,
-      drawn: 1,
-      lost: 0,
-      points: 7,
-      goalsFor: 5,
-      goalsAgainst: 2,
-      goalDifference: 3,
-    });
+describe("placeholderLabel", () => {
+  it("prettifies group-position and winner/loser slot codes", () => {
+    expect(placeholderLabel("1A")).toBe("Winner Group A");
+    expect(placeholderLabel("2B")).toBe("Runner-up Group B");
+    expect(placeholderLabel("W99")).toBe("Winner of match 99");
+    expect(placeholderLabel("L101")).toBe("Loser of match 101");
+    expect(placeholderLabel("???")).toBe("???");
   });
 });
 
 describe("applyOverrides", () => {
   it("returns the same array when there are no overrides", () => {
-    const matches = [normalizeMatch(RAW_GROUP_MATCH)];
+    const matches = [normalizeMatch(UNPLAYED_GROUP_MATCH, nameIndex)];
     expect(applyOverrides(matches, {})).toBe(matches);
   });
 
   it("merges score and finished overrides by match id", () => {
-    const matches = [normalizeMatch(RAW_GROUP_MATCH)];
+    const matches = [normalizeMatch(UNPLAYED_GROUP_MATCH, nameIndex)];
+    const id = matches[0].id;
     const out = applyOverrides(matches, {
-      "1": { homeScore: 2, awayScore: 0, finished: true },
+      [id]: { homeScore: 2, awayScore: 0, finished: true },
     });
     expect(out[0].finished).toBe(true);
     expect(out[0].homeScore).toBe(2);
@@ -164,8 +138,8 @@ describe("applyOverrides", () => {
   });
 
   it("can resolve a knockout team id the feed has not filled in yet", () => {
-    const matches = [normalizeMatch(RAW_KNOCKOUT_MATCH)];
-    const out = applyOverrides(matches, { "73": { homeTeamId: "1", awayTeamId: "5" } });
+    const matches = [normalizeMatch(KNOCKOUT_MATCH, nameIndex)];
+    const out = applyOverrides(matches, { "ko-73": { homeTeamId: "1", awayTeamId: "5" } });
     expect(out[0].homeTeamId).toBe("1");
     expect(out[0].awayTeamId).toBe("5");
   });

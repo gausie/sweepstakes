@@ -15,18 +15,9 @@ export default function TeamFlag({ team, className, showName = true }: Props) {
   }
   return (
     <span className={clsx("inline-flex items-center gap-2", className)}>
-      {team.flagUrl ? (
-        <img
-          src={team.flagUrl}
-          alt=""
-          width={28}
-          height={20}
-          loading="lazy"
-          className="h-5 w-7 shrink-0 rounded-sm object-cover ring-1 ring-black/10"
-        />
-      ) : (
-        <span className="inline-block h-5 w-7 rounded-sm bg-gray-200" />
-      )}
+      <span className="shrink-0 text-lg leading-none" aria-hidden>
+        {team.flag || "🏳️"}
+      </span>
       {showName && <span className="truncate">{team.name}</span>}
     </span>
   );

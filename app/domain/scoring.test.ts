@@ -7,7 +7,7 @@ const FURTHEST: ScoringConfig = { ...SCORING, mode: "furthest" };
 const CUMULATIVE: ScoringConfig = { ...SCORING, mode: "cumulative" };
 
 function team(id: string, group = "A"): Team {
-  return { id, name: `Team ${id}`, fifaCode: id, iso2: "xx", flagUrl: "", group };
+  return { id, name: `Team ${id}`, fifaCode: id, iso2: "xx", flag: "", group };
 }
 
 let matchId = 0;

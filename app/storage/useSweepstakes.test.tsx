@@ -3,33 +3,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SweepstakesProvider, useSweepstakes } from "./useSweepstakes";
 import { STORAGE_KEY } from "./schema";
 
-// Minimal raw feed: 4 teams, one finished final where team "1" beats "2".
-const RAW_TEAMS = ["1", "2", "3", "4"].map((id) => ({
-  name_en: `Team ${id}`,
-  flag: "",
-  fifa_code: id,
-  iso2: "xx",
-  groups: "A",
-  id,
-}));
-
-const RAW_MATCHES = [
-  {
-    id: "100",
-    home_team_id: "1",
-    away_team_id: "2",
-    home_score: "2",
-    away_score: "0",
-    group: "FINAL",
-    matchday: "9",
-    local_date: "07/19/2026 15:00",
-    stadium_id: "1",
-    finished: "TRUE",
-    type: "final",
-    home_team_label: "Winner A",
-    away_team_label: "Winner B",
-  },
-];
+// Teams come from the hardcoded TEAMS constant; only match results are fetched.
+// openfootball feed: one finished final where Mexico (id 1) beats Brazil (id 9).
+const OF_FEED = {
+  name: "World Cup 2026",
+  matches: [
+    {
+      round: "Final",
+      num: 104,
+      date: "2026-07-19",
+      time: "15:00 UTC-4",
+      team1: "Mexico",
+      team2: "Brazil",
+      score: { ft: [2, 0], ht: [1, 0] },
+      ground: "New York/New Jersey (East Rutherford)",
+    },
+  ],
+};
 
 function jsonResponse(data: unknown) {
   return Promise.resolve({
@@ -41,14 +31,7 @@ function jsonResponse(data: unknown) {
 }
 
 beforeEach(() => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn((url: string) => {
-      if (url.includes("teams")) return jsonResponse(RAW_TEAMS);
-      if (url.includes("matches")) return jsonResponse(RAW_MATCHES);
-      return jsonResponse([]); // groups
-    }),
-  );
+  vi.stubGlobal("fetch", vi.fn(() => jsonResponse(OF_FEED)));
 });
 
 afterEach(() => {
@@ -67,7 +50,7 @@ describe("useSweepstakes integration", () => {
       await result.current.refresh();
     });
     expect(result.current.isLoaded).toBe(true);
-    expect(result.current.teams).toHaveLength(4);
+    expect(result.current.teams).toHaveLength(48);
 
     act(() => {
       result.current.addParticipant("Alice");
@@ -82,9 +65,9 @@ describe("useSweepstakes integration", () => {
 
     const board = result.current.leaderboard;
     expect(board).toHaveLength(2);
-    // Every team is dealt, so the two players share the 4 teams.
-    expect(board.reduce((n, e) => n + e.teamIds.length, 0)).toBe(4);
-    // Exactly one player drew the champion (team 1).
+    // Every team is dealt, so the two players share the 48 teams.
+    expect(board.reduce((n, e) => n + e.teamIds.length, 0)).toBe(48);
+    // Exactly one player drew the champion (Mexico, who won the final).
     expect(board.filter((e) => e.hasChampion)).toHaveLength(1);
 
     // Persisted to localStorage.
@@ -120,7 +103,7 @@ describe("useSweepstakes integration", () => {
 
     const exported = result.current.exportState();
     expect(exported).toContain("Alice");
-    expect(exported).not.toContain("Team 1"); // cached results are excluded
+    expect(exported).not.toContain("Mexico"); // cached team data is excluded
     const seed = result.current.state.draw!.seed;
 
     // Wipe everything, then import the saved file.

@@ -10,7 +10,7 @@ export interface Team {
   name: string;
   fifaCode: string; // e.g. "MEX"
   iso2: string; // lowercase, e.g. "mx"
-  flagUrl: string;
+  flag: string; // emoji, e.g. "🇲🇽"
   group: string; // "A".."L"
 }
 

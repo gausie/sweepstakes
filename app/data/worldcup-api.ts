@@ -1,106 +1,129 @@
-// The SINGLE place that understands the external World Cup data feed. Everything
-// here turns the string-typed wire shapes (see worldcup-api.types.ts) into the
-// app's normalized domain types. Nothing outside this module should know the raw
-// field names or that the feed encodes numbers/booleans as strings.
+// The SINGLE place that understands the external World Cup data feed. We fetch
+// live match results from openfootball/worldcup.json and turn its name-keyed
+// wire shape (see worldcup-api.types.ts) into the app's normalized domain types.
+// Team metadata (ids, flags, groups) is the hardcoded TEAMS constant — openfootball
+// has no team ids, so we bridge its team *names* to our ids with a name index.
 
-import type {
-  GroupStanding,
-  Match,
-  MatchOverride,
-  MatchType,
-  Team,
-} from "~/domain/types";
-import type { RawGroup, RawMatch, RawTeam } from "./worldcup-api.types";
-
-const RAW_BASE =
-  "https://raw.githubusercontent.com/rezarahiminia/worldcup2026/main";
+import { TEAMS } from "~/data/teams";
+import type { Match, MatchOverride, MatchType, Team } from "~/domain/types";
+import type { OfFeed, OfMatch } from "./worldcup-api.types";
 
 export const ENDPOINTS = {
-  teams: `${RAW_BASE}/football.teams.json`,
-  matches: `${RAW_BASE}/football.matches.json`,
-  groups: `${RAW_BASE}/worldcup2026.groups.json`,
+  matches:
+    "https://raw.githubusercontent.com/openfootball/worldcup.json/master/2026/worldcup.json",
 } as const;
 
-const KNOCKOUT_TYPES = new Set<MatchType>(["r32", "r16", "qf", "sf", "third", "final"]);
+// openfootball names that differ from our canonical TEAMS names. Keyed by the
+// normalized openfootball spelling -> our team name.
+const NAME_ALIASES: Record<string, string> = {
+  "bosnia & herzegovina": "Bosnia and Herzegovina",
+  "dr congo": "Democratic Republic of the Congo",
+  usa: "United States",
+};
 
-function asMatchType(raw: string): MatchType {
-  const t = raw.toLowerCase();
-  if (t === "group" || KNOCKOUT_TYPES.has(t as MatchType)) return t as MatchType;
-  return "group"; // defensive fallback for any unexpected value
+function normalizeName(name: string): string {
+  return name.trim().toLowerCase();
 }
 
-// Team id "0" (and empty/missing) means "not yet resolved" in knockout matches.
-function normalizeTeamId(raw: string | undefined): string | null {
-  if (!raw || raw === "0") return null;
-  return raw;
+// name (or alias) -> team id. Built from the hardcoded TEAMS list.
+export function buildNameIndex(teams: readonly Team[]): Map<string, string> {
+  const index = new Map<string, string>();
+  for (const t of teams) index.set(normalizeName(t.name), t.id);
+  for (const [alias, canonical] of Object.entries(NAME_ALIASES)) {
+    const id = index.get(normalizeName(canonical));
+    if (id) index.set(alias, id);
+  }
+  return index;
 }
 
-function normalizeScore(raw: string | undefined): number | null {
-  if (raw === undefined || raw === "" || raw === "null") return null;
-  const n = Number(raw);
-  return Number.isFinite(n) ? n : null;
+function resolveTeamId(
+  raw: string,
+  nameIndex: Map<string, string>,
+): string | null {
+  return nameIndex.get(normalizeName(raw)) ?? null;
 }
 
-// Parse the feed's "MM/DD/YYYY HH:mm" local-time format explicitly — passing this
-// straight to `new Date()` is unreliable across engines.
-export function parseKickoff(raw: string | undefined): Date | null {
-  if (!raw) return null;
-  const m = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})/);
+const ROUND_TYPES: Record<string, MatchType> = {
+  "round of 32": "r32",
+  "round of 16": "r16",
+  "quarter-final": "qf",
+  "semi-final": "sf",
+  "match for third place": "third",
+  final: "final",
+};
+
+// Group matches carry a `group`; everything else is a knockout round we map by name.
+export function roundToType(round: string, group: string | undefined): MatchType {
+  if (group) return "group";
+  return ROUND_TYPES[round.trim().toLowerCase()] ?? "group";
+}
+
+// openfootball time is "HH:mm UTC±H" (explicit offset) — build an absolute instant.
+export function parseKickoff(date: string, time: string): Date | null {
+  const m = time.match(/^(\d{1,2}):(\d{2})\s+UTC([+-]\d{1,2})$/);
   if (!m) return null;
-  const [, mm, dd, yyyy, hh, min] = m;
-  const date = new Date(
-    Number(yyyy),
-    Number(mm) - 1,
-    Number(dd),
-    Number(hh),
-    Number(min),
-  );
-  return Number.isNaN(date.getTime()) ? null : date;
+  const [, hh, min, offset] = m;
+  const sign = offset[0];
+  const hours = String(Math.abs(Number(offset))).padStart(2, "0");
+  const iso = `${date}T${hh.padStart(2, "0")}:${min}:00${sign}${hours}:00`;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d;
 }
 
-export function normalizeTeam(raw: RawTeam): Team {
-  return {
-    id: raw.id,
-    name: raw.name_en,
-    fifaCode: raw.fifa_code,
-    iso2: (raw.iso2 ?? "").toLowerCase(),
-    flagUrl: raw.flag,
-    group: raw.groups,
-  };
+// Stable id: knockout matches have a FIFA `num`; group matches don't, but each
+// group pair meets exactly once, so the sorted team ids identify them uniquely.
+function matchId(raw: OfMatch, homeId: string | null, awayId: string | null): string {
+  if (raw.num !== undefined) return `ko-${raw.num}`;
+  const a = homeId ?? raw.team1;
+  const b = awayId ?? raw.team2;
+  return `grp-${[a, b].sort().join("-")}`;
 }
 
-export function normalizeMatch(raw: RawMatch): Match {
-  const type = asMatchType(raw.type);
+// Prettify an unresolved knockout slot code into a human bracket label.
+export function placeholderLabel(code: string): string {
+  const pos = code.match(/^([12])([A-L])$/);
+  if (pos) {
+    const [, rank, group] = pos;
+    return `${rank === "1" ? "Winner" : "Runner-up"} Group ${group}`;
+  }
+  const wl = code.match(/^([WL])(\d+)$/);
+  if (wl) {
+    const [, kind, num] = wl;
+    return `${kind === "W" ? "Winner" : "Loser"} of match ${num}`;
+  }
+  return code;
+}
+
+function normalizeSide(
+  raw: string,
+  nameIndex: Map<string, string>,
+): { id: string | null; label: string } {
+  const id = resolveTeamId(raw, nameIndex);
+  return id ? { id, label: "" } : { id: null, label: placeholderLabel(raw) };
+}
+
+export function normalizeMatch(
+  raw: OfMatch,
+  nameIndex: Map<string, string>,
+): Match {
+  const type = roundToType(raw.round, raw.group);
+  const home = normalizeSide(raw.team1, nameIndex);
+  const away = normalizeSide(raw.team2, nameIndex);
+  const played = Array.isArray(raw.score?.ft) && raw.score.ft.length === 2;
+  const matchdayMatch = raw.round.match(/Matchday\s+(\d+)/i);
   return {
-    id: raw.id,
+    id: matchId(raw, home.id, away.id),
     type,
-    matchday: Number(raw.matchday) || 0,
-    group: type === "group" ? raw.group : null,
-    homeTeamId: normalizeTeamId(raw.home_team_id),
-    awayTeamId: normalizeTeamId(raw.away_team_id),
-    homeLabel: raw.home_team_label ?? "",
-    awayLabel: raw.away_team_label ?? "",
-    homeScore: normalizeScore(raw.home_score),
-    awayScore: normalizeScore(raw.away_score),
-    finished: String(raw.finished).toUpperCase() === "TRUE",
-    kickoff: parseKickoff(raw.local_date),
-  };
-}
-
-export function normalizeGroup(raw: RawGroup): GroupStanding {
-  return {
-    group: raw.name,
-    teams: raw.teams.map((t) => ({
-      teamId: t.team_id,
-      played: Number(t.mp) || 0,
-      won: Number(t.w) || 0,
-      drawn: Number(t.d) || 0,
-      lost: Number(t.l) || 0,
-      points: Number(t.pts) || 0,
-      goalsFor: Number(t.gf) || 0,
-      goalsAgainst: Number(t.ga) || 0,
-      goalDifference: Number(t.gd) || 0,
-    })),
+    matchday: matchdayMatch ? Number(matchdayMatch[1]) : 0,
+    group: type === "group" && raw.group ? raw.group.replace(/^Group\s+/i, "") : null,
+    homeTeamId: home.id,
+    awayTeamId: away.id,
+    homeLabel: home.label,
+    awayLabel: away.label,
+    homeScore: played ? raw.score!.ft[0] : null,
+    awayScore: played ? raw.score!.ft[1] : null,
+    finished: played,
+    kickoff: parseKickoff(raw.date, raw.time),
   };
 }
 
@@ -132,32 +155,21 @@ async function fetchJson<T>(url: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-export async function fetchTeams(): Promise<Team[]> {
-  const raw = await fetchJson<RawTeam[]>(ENDPOINTS.teams);
-  return raw.map(normalizeTeam);
-}
-
 export async function fetchMatches(): Promise<Match[]> {
-  const raw = await fetchJson<RawMatch[]>(ENDPOINTS.matches);
-  return raw.map(normalizeMatch);
-}
-
-export async function fetchStandings(): Promise<GroupStanding[]> {
-  const raw = await fetchJson<RawGroup[]>(ENDPOINTS.groups);
-  return raw.map(normalizeGroup);
+  const feed = await fetchJson<OfFeed>(ENDPOINTS.matches);
+  const nameIndex = buildNameIndex(TEAMS);
+  return feed.matches.map((m) => normalizeMatch(m, nameIndex));
 }
 
 export interface WorldCupData {
   teams: Team[];
   matches: Match[];
-  standings: GroupStanding[];
+  standings: never[];
 }
 
 export async function fetchWorldCupData(): Promise<WorldCupData> {
-  const [teams, matches, standings] = await Promise.all([
-    fetchTeams(),
-    fetchMatches(),
-    fetchStandings(),
-  ]);
-  return { teams, matches, standings };
+  const matches = await fetchMatches();
+  // Teams are a build-time constant; standings are unused (scoring derives
+  // everything from matches), so we don't fetch either.
+  return { teams: TEAMS, matches, standings: [] };
 }

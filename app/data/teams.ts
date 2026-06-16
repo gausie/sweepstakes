@@ -1,0 +1,60 @@
+// The 48 World Cup 2026 teams, hardcoded. Team metadata never changes for the
+// tournament, so this is a build-time constant rather than a fetched feed —
+// the only runtime fetch is live match results (see worldcup-api.ts).
+//
+// `id` matches the historical feed (1..48) so existing stored draws, which key
+// on team id, stay valid. `flag` is an emoji; most are regional-indicator pairs,
+// England/Scotland use subdivision-flag sequences.
+
+import type { Team } from "~/domain/types";
+
+export const TEAMS: Team[] = [
+  { id: "1", name: "Mexico", fifaCode: "MEX", iso2: "mx", group: "A", flag: "🇲🇽" },
+  { id: "2", name: "South Africa", fifaCode: "RSA", iso2: "za", group: "A", flag: "🇿🇦" },
+  { id: "3", name: "South Korea", fifaCode: "KOR", iso2: "kr", group: "A", flag: "🇰🇷" },
+  { id: "4", name: "Czech Republic", fifaCode: "CZE", iso2: "cz", group: "A", flag: "🇨🇿" },
+  { id: "5", name: "Canada", fifaCode: "CAN", iso2: "ca", group: "B", flag: "🇨🇦" },
+  { id: "6", name: "Bosnia and Herzegovina", fifaCode: "BIH", iso2: "ba", group: "B", flag: "🇧🇦" },
+  { id: "7", name: "Qatar", fifaCode: "QAT", iso2: "qa", group: "B", flag: "🇶🇦" },
+  { id: "8", name: "Switzerland", fifaCode: "SUI", iso2: "ch", group: "B", flag: "🇨🇭" },
+  { id: "9", name: "Brazil", fifaCode: "BRA", iso2: "br", group: "C", flag: "🇧🇷" },
+  { id: "10", name: "Morocco", fifaCode: "MAR", iso2: "ma", group: "C", flag: "🇲🇦" },
+  { id: "11", name: "Haiti", fifaCode: "HAI", iso2: "ht", group: "C", flag: "🇭🇹" },
+  { id: "12", name: "Scotland", fifaCode: "SCO", iso2: "sco", group: "C", flag: "🏴󠁧󠁢󠁳󠁣󠁴󠁿" },
+  { id: "13", name: "United States", fifaCode: "USA", iso2: "us", group: "D", flag: "🇺🇸" },
+  { id: "14", name: "Paraguay", fifaCode: "PAR", iso2: "py", group: "D", flag: "🇵🇾" },
+  { id: "15", name: "Australia", fifaCode: "AUS", iso2: "au", group: "D", flag: "🇦🇺" },
+  { id: "16", name: "Turkey", fifaCode: "TUR", iso2: "tr", group: "D", flag: "🇹🇷" },
+  { id: "17", name: "Germany", fifaCode: "GER", iso2: "de", group: "E", flag: "🇩🇪" },
+  { id: "18", name: "Curaçao", fifaCode: "CUW", iso2: "cw", group: "E", flag: "🇨🇼" },
+  { id: "19", name: "Ivory Coast", fifaCode: "CIV", iso2: "ci", group: "E", flag: "🇨🇮" },
+  { id: "20", name: "Ecuador", fifaCode: "ECU", iso2: "ec", group: "E", flag: "🇪🇨" },
+  { id: "21", name: "Netherlands", fifaCode: "NED", iso2: "nl", group: "F", flag: "🇳🇱" },
+  { id: "22", name: "Japan", fifaCode: "JPN", iso2: "jp", group: "F", flag: "🇯🇵" },
+  { id: "23", name: "Sweden", fifaCode: "SWE", iso2: "se", group: "F", flag: "🇸🇪" },
+  { id: "24", name: "Tunisia", fifaCode: "TUN", iso2: "tn", group: "F", flag: "🇹🇳" },
+  { id: "25", name: "Belgium", fifaCode: "BEL", iso2: "be", group: "G", flag: "🇧🇪" },
+  { id: "26", name: "Egypt", fifaCode: "EGY", iso2: "eg", group: "G", flag: "🇪🇬" },
+  { id: "27", name: "Iran", fifaCode: "IRN", iso2: "ir", group: "G", flag: "🇮🇷" },
+  { id: "28", name: "New Zealand", fifaCode: "NZL", iso2: "nz", group: "G", flag: "🇳🇿" },
+  { id: "29", name: "Spain", fifaCode: "ESP", iso2: "es", group: "H", flag: "🇪🇸" },
+  { id: "30", name: "Cape Verde", fifaCode: "CPV", iso2: "cv", group: "H", flag: "🇨🇻" },
+  { id: "31", name: "Saudi Arabia", fifaCode: "KSA", iso2: "sa", group: "H", flag: "🇸🇦" },
+  { id: "32", name: "Uruguay", fifaCode: "URU", iso2: "uy", group: "H", flag: "🇺🇾" },
+  { id: "33", name: "France", fifaCode: "FRA", iso2: "fr", group: "I", flag: "🇫🇷" },
+  { id: "34", name: "Senegal", fifaCode: "SEN", iso2: "sn", group: "I", flag: "🇸🇳" },
+  { id: "35", name: "Iraq", fifaCode: "IRQ", iso2: "iq", group: "I", flag: "🇮🇶" },
+  { id: "36", name: "Norway", fifaCode: "NOR", iso2: "no", group: "I", flag: "🇳🇴" },
+  { id: "37", name: "Argentina", fifaCode: "ARG", iso2: "ar", group: "J", flag: "🇦🇷" },
+  { id: "38", name: "Algeria", fifaCode: "ALG", iso2: "dz", group: "J", flag: "🇩🇿" },
+  { id: "39", name: "Austria", fifaCode: "AUT", iso2: "at", group: "J", flag: "🇦🇹" },
+  { id: "40", name: "Jordan", fifaCode: "JOR", iso2: "jo", group: "J", flag: "🇯🇴" },
+  { id: "41", name: "Portugal", fifaCode: "POR", iso2: "pt", group: "K", flag: "🇵🇹" },
+  { id: "42", name: "Democratic Republic of the Congo", fifaCode: "COD", iso2: "cd", group: "K", flag: "🇨🇩" },
+  { id: "43", name: "Uzbekistan", fifaCode: "UZB", iso2: "uz", group: "K", flag: "🇺🇿" },
+  { id: "44", name: "Colombia", fifaCode: "COL", iso2: "co", group: "K", flag: "🇨🇴" },
+  { id: "45", name: "England", fifaCode: "ENG", iso2: "eng", group: "L", flag: "🏴󠁧󠁢󠁥󠁮󠁧󠁿" },
+  { id: "46", name: "Croatia", fifaCode: "CRO", iso2: "hr", group: "L", flag: "🇭🇷" },
+  { id: "47", name: "Ghana", fifaCode: "GHA", iso2: "gh", group: "L", flag: "🇬🇭" },
+  { id: "48", name: "Panama", fifaCode: "PAN", iso2: "pa", group: "L", flag: "🇵🇦" },
+];
