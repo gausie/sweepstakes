@@ -180,7 +180,7 @@ describe("buildLeaderboard", () => {
     assignments: { "1": "alice", "2": "alice", "3": "bob", "4": "bob" },
   };
 
-  it("sorts by points and assigns dense ranks with shared ties", () => {
+  it("sorts by points and assigns ranks", () => {
     // Alice's team 1 is champion; Bob's teams do nothing.
     const matches = [
       match({ type: "final", home: "1", away: "5", homeScore: 1, awayScore: 0, finished: true }),
@@ -200,6 +200,30 @@ describe("buildLeaderboard", () => {
     expect(board[1].totalPoints).toBe(0);
     expect(board[0].rank).toBe(1);
     expect(board[1].rank).toBe(1);
+  });
+
+  it("skips the rank after a tie (standard competition ranking)", () => {
+    const threeParticipants: Participant[] = [
+      { id: "alice", name: "Alice" },
+      { id: "bob", name: "Bob" },
+      { id: "carol", name: "Carol" },
+    ];
+    const threeDraw: Draw = {
+      seed: 1,
+      createdAt: 0,
+      assignments: { "1": "alice", "2": "carol", "3": "bob" },
+    };
+    // Alice's and Carol's teams each win in R32 (equal points); Bob's does nothing.
+    const matches = [
+      match({ type: "r32", home: "1", away: "9", homeScore: 1, awayScore: 0, finished: true }),
+      match({ type: "r32", home: "2", away: "10", homeScore: 1, awayScore: 0, finished: true }),
+    ];
+    const board = buildLeaderboard(threeParticipants, threeDraw, teams, matches, FURTHEST);
+    expect(board[0].totalPoints).toBe(board[1].totalPoints);
+    expect(board[0].rank).toBe(1);
+    expect(board[1].rank).toBe(1);
+    expect(board[2].participant.id).toBe("bob");
+    expect(board[2].rank).toBe(3);
   });
 
   it("counts alive teams", () => {

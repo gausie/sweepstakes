@@ -149,12 +149,12 @@ export function buildLeaderboard(
       a.participant.name.localeCompare(b.participant.name),
   );
 
-  // Dense rank: ties on totalPoints share a rank.
+  // Standard competition rank: ties on totalPoints share a rank, the next rank skips.
   let lastPoints: number | null = null;
   let rank = 0;
-  return entries.map((entry) => {
+  return entries.map((entry, index) => {
     if (entry.totalPoints !== lastPoints) {
-      rank += 1;
+      rank = index + 1;
       lastPoints = entry.totalPoints;
     }
     return { ...entry, rank };
