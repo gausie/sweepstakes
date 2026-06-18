@@ -1,4 +1,5 @@
 import { Link, useParams } from "react-router";
+import ParticipantFixtures from "~/components/ParticipantFixtures";
 import ParticipantTeams from "~/components/ParticipantTeams";
 import { ordinal } from "~/lib/format";
 import { useSweepstakes } from "~/storage/useSweepstakes";
@@ -48,7 +49,15 @@ export default function Participant() {
         </div>
       </div>
 
-      <ParticipantTeams entry={entry} />
+      <div className="space-y-2">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-400">Teams</h2>
+        <ParticipantTeams entry={entry} />
+      </div>
+
+      <div className="space-y-2">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-400">Fixtures</h2>
+        <ParticipantFixtures entry={entry} />
+      </div>
     </section>
   );
 }
